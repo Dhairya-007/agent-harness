@@ -166,36 +166,23 @@ export class ContextBudget {
     return { messages: next, clearedBlocks: toClear.length };
   }
 
-  /** Measures, prunes if the request is over budget, then measures again. */
+  /** Re-measures after each batch until the request fits or no results can be cleared. */
   async fit(request: {
     messages: Anthropic.MessageParam[];
     system?: string;
     tools?: Anthropic.Tool[];
   }): Promise<FitResult> {
     const tokensBefore = await this.measure(request);
-    if (tokensBefore <= this.#maxInputTokens) {
-      return {
-        messages: request.messages,
-        tokensBefore,
-        tokensAfter: tokensBefore,
-        clearedBlocks: 0,
-      };
+    let messages = request.messages;
+    let tokensAfter = tokensBefore;
+    let clearedBlocks = 0;
+    while (tokensAfter > this.#maxInputTokens) {
+      const batch = this.prune(messages, tokensAfter - this.#maxInputTokens);
+      if (batch.clearedBlocks === 0) break;
+      messages = batch.messages;
+      clearedBlocks += batch.clearedBlocks;
+      tokensAfter = await this.measure({ ...request, messages });
     }
-
-    const { messages, clearedBlocks } = this.prune(
-      request.messages,
-      tokensBefore - this.#maxInputTokens,
-    );
-    if (clearedBlocks === 0) {
-      return {
-        messages: request.messages,
-        tokensBefore,
-        tokensAfter: tokensBefore,
-        clearedBlocks: 0,
-      };
-    }
-
-    const tokensAfter = await this.measure({ ...request, messages });
     return { messages, tokensBefore, tokensAfter, clearedBlocks };
   }
 }

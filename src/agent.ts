@@ -194,6 +194,12 @@ export class Agent {
             tokensAfter: fitted.tokensAfter,
           });
         }
+        if (fitted.tokensAfter > this.#budget.maxInputTokens) {
+          throw new ContextOverflowError(
+            `request needs ${fitted.tokensAfter} input tokens, exceeding the budget of ${this.#budget.maxInputTokens}`,
+            trace,
+          );
+        }
       }
 
       let message: Anthropic.Message;
