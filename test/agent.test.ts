@@ -188,6 +188,36 @@ describe("Agent.run", () => {
     await assert.rejects(() => new Agent({ client }).run("go"), ContextOverflowError);
   });
 
+  it("does not send an over-budget request with no results to prune", async () => {
+    const fake = fakeClient([message({})], { tokenCounter: () => 1_001 });
+    const agent = new Agent({ client: fake.client, budget: { maxInputTokens: 1_000 } });
+
+    await assert.rejects(() => agent.run("go"), ContextOverflowError);
+    assert.equal(fake.requests.length, 0);
+  });
+
+  it("keeps the pruning trace when the request still exceeds the budget", async () => {
+    const fake = fakeClient([message({})], { tokenCounter: () => 1_100 });
+    const agent = new Agent({
+      client: fake.client,
+      budget: { maxInputTokens: 1_000, keepRecentResults: 0 },
+    });
+
+    await assert.rejects(
+      () => agent.run([
+        { role: "user", content: "go" },
+        { role: "assistant", content: [{ type: "tool_use", id: "t1", name: "read", input: {} }] },
+        { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: "x".repeat(800) }] },
+      ]),
+      (error: unknown) => {
+        assert.ok(error instanceof ContextOverflowError);
+        assert.equal(error.trace.at(-1)?.type, "context_pruned");
+        return true;
+      },
+    );
+    assert.equal(fake.requests.length, 0);
+  });
+
   it("resumes a paused server-tool turn", async () => {
     const fake = fakeClient([
       message({ content: [textBlock("searching")], stop_reason: "pause_turn" }),

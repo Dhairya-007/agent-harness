@@ -242,7 +242,7 @@ await agent.run(input, { signal, state });
 ```bash
 npm install
 npm run demo      # the GIF above — scripted model, no key, no cost
-npm test          # 39 tests, no network
+npm test          # 42 tests, no network
 npm run typecheck
 npm run build
 

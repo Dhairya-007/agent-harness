@@ -129,6 +129,22 @@ describe("ContextBudget.fit", () => {
     assert.equal(fake.tokenCounts.length, 2);
   });
 
+  it("prunes again if the first estimate overstated the saving", async () => {
+    const counts = [1_200, 1_050, 1_000];
+    const fake = fakeClient([], { tokenCounter: () => counts.shift()! });
+    const budget = new ContextBudget(fake.client, "claude-opus-5-5", {
+      maxInputTokens: 1_000,
+      keepRecentResults: 1,
+    });
+
+    const result = await budget.fit({ messages: conversation(3) });
+
+    assert.equal(result.tokensBefore, 1_200);
+    assert.equal(result.tokensAfter, 1_000);
+    assert.equal(result.clearedBlocks, 2);
+    assert.equal(toolResults(result.messages).at(-1)?.content, "x".repeat(4_000));
+  });
+
   it("counts tokens against the model, not a local tokenizer", async () => {
     const fake = fakeClient([], { tokenCounter: () => 10 });
     const budget = new ContextBudget(fake.client, "claude-opus-5-5", {
